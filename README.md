@@ -1,6 +1,6 @@
 # Cortex
 
-Cortex 0.7.0-cortex.1 is a rebranded fork of **Gravecord 0.7.0** by [LoreanXavier and the Gravecord contributors](https://github.com/LoreanXavier/gravecord). It retains the native Rust/GPUI architecture and existing features; this first revision is branding only, not a bug-fix release.
+Cortex 0.7.0 It retains the native Rust/GPUI architecture and added features; this first revision only.
 
 ![Cortex app icon](app/assets/branding/cortex/app/cortex_256.png)
 
@@ -54,14 +54,6 @@ still compiled. Memory use has not been benchmarked.
 **Windows build:** Use the pinned Rust toolchain and the bundled GPUI source
 in `vendor/zed`. Follow the Lite Cargo build instructions above. To run the
 built executable, copy `app/assets` into an `app` folder beside `cortex.exe`.
-
-**Linux (experimental, [#2](https://github.com/LoreanXavier/gravecord/issues/2))**
-
-The workspace builds on x86_64 Linux and the app has run there under X11; Wayland and Vulkan rendering, which gpui
-supports, are not tested on real desktops yet. The tray, system-wide keybinds, screen sharing and the camera are
-implemented. Sharing system audio,
-the overlay, game clips and web content (Activities, embedded players) are not
-available there yet. On Ubuntu 24.04:
 
 ```bash
 sudo apt-get install build-essential clang libclang-dev cmake nasm pkg-config libxkbcommon-dev \
