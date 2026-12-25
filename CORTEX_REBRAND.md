@@ -16,7 +16,7 @@
 
 ## Build from the source ZIP
 
-This is the historical rebrand record. For the current repair and automatic dependency bootstrap, see [BUILD_REPAIR.md](BUILD_REPAIR.md). Double-click Build-Cortex.cmd in the project root. The current package uses a corrected Rust toolchain configuration and a pinned dependency bootstrap.
+This is the historical rebrand record. See [README.md](README.md) for current build instructions.
 
 ## Validation performed
 

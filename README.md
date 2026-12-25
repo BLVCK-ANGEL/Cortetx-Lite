@@ -51,23 +51,9 @@ still compiled. Memory use has not been benchmarked.
   whose path contains `Microsoft` (a WinGet install under `AppData\Local\Microsoft\WinGet`): put a copy of
   `nasm.exe` in a folder without that word first on `PATH`.
 
-**Windows build (recommended):** double-click `Build-Cortex.cmd` in the extracted folder containing Cargo.toml, or run:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Build-Cortex.ps1
-```
-
-The supplied vendor/zed folder already contains the exact upstream GPUI/Zed revision `b5cd310b3b54dfc659fcc06453e6358843dfe216`, with the bundled Cortex patch applied. The script verifies the patch and dependency tree, then builds the main binary via Cargo with the lockfile. If vendor/zed is missing, it can fetch the same pinned revision automatically. It uses the platform-neutral Rust 1.100.1 toolchain pin; rustup may download it if it is absent. It does not install Visual Studio, CMake, NASM or LLVM automatically.
-
-If Git fetch fails, the script automatically tries the official source ZIP for the identical commit. If both download methods fail, you can provide this exact ZIP yourself:
-
-https://github.com/zed-industries/zed/archive/b5cd310b3b54dfc659fcc06453e6358843dfe216.zip
-
-Then run the same command with `-ZedArchive "C:\path\to\zed-b5cd310b3b54dfc659fcc06453e6358843dfe216.zip"`. The script automatically detects this filename in Downloads, too. Do not use Zed's latest/main source — that will not necessarily apply this project's patch.
-
-Use `-PrepareOnly` to install/verify the vendor tree without compiling. Use `-Offline` only when every required Cargo dependency is already cached; that flag does not download missing crates. If your existing vendor/zed folder is incomplete or from another revision, move it to a backup folder first.
-
-Once built, run `target\release\cortex.exe` from the repository root (where app/assets is accessible). Alternatively, Cargo now defaults to Cortex: `cargo run --release`.
+**Windows build:** Use the pinned Rust toolchain and the bundled GPUI source
+in `vendor/zed`. Follow the Lite Cargo build instructions above. To run the
+built executable, copy `app/assets` into an `app` folder beside `cortex.exe`.
 
 **Linux (experimental, [#2](https://github.com/LoreanXavier/gravecord/issues/2))**
 
