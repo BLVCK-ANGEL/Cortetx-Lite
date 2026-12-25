@@ -1,6 +1,6 @@
 # Cortex
 
-![Cortex app icon](app/assets/branding/cortex/app/cortex_256.png) alt="cortex icon" width="128" height="128"
+<img src="app/assets/branding/cortex/app/cortex_256.png" alt="cortex icon" width="128" height="128">
 
 - Default: Classic Gradient, supplied by the user.
 - Appearance > Icon Set: supplied icon designs and existing custom picture selection.
