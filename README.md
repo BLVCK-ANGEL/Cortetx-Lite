@@ -6,12 +6,12 @@ Cortex 0.7.0 It retains the native Rust/GPUI architecture and added features; th
 
 - Default: Classic Gradient, supplied by the user.
 - Appearance > Icon Set: supplied icon designs and existing custom picture selection.
-- Distinct Cortex executable, installer, profile/cache and credential namespace; no automatic migration from Gravecord.
+- Distinct Cortex executable, installer, profile/cache and credential namespace.
 - The updater will not use upstream release binaries. A Cortex-specific signed release repository must be configured before enabling automatic updates.
 
 Cortex is an unofficial third-party client, not affiliated with or endorsed by Discord. See the upstream documentation for feature details and limitations. Its performance numbers describe the upstream project, not a benchmark of this fork.
 
-The original license and attribution remain in [LICENSE](LICENSE), [NOTICE](NOTICE), and [upstream README](docs/UPSTREAM_README.md).
+The original license and attribution remain in [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 ## Cortex plugin and support settings
 
