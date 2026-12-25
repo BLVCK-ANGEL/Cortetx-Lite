@@ -1,14 +1,12 @@
 # Cortex
 
-Cortex 0.7.0 It retains the native Rust/GPUI architecture and added features; this first revision only.
-
-![Cortex app icon](app/assets/branding/cortex/app/cortex_256.png)
-Forked by [LoreanXavier and contributors](https://github.com/LoreanXavier/gravecord).
+![Cortex app icon](app/assets/branding/cortex/app/cortex_256.png) alt="cortex icon" width="128" height="128"
 
 - Default: Classic Gradient, supplied by the user.
 - Appearance > Icon Set: supplied icon designs and existing custom picture selection.
 - Distinct Cortex executable, installer, profile/cache and credential namespace.
 - The updater will not use upstream release binaries. A Cortex-specific signed release repository must be configured before enabling automatic updates.
+- Forked by [LoreanXavier and contributors](https://github.com/LoreanXavier/gravecord).
 
 Cortex is an unofficial third-party client, not affiliated with or endorsed by Discord. See the upstream documentation for feature details and limitations. Its performance numbers describe the upstream project, not a benchmark of this fork.
 
