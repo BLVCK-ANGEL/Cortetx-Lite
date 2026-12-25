@@ -3,6 +3,7 @@
 Cortex 0.7.0 It retains the native Rust/GPUI architecture and added features; this first revision only.
 
 ![Cortex app icon](app/assets/branding/cortex/app/cortex_256.png)
+Forked by [LoreanXavier and contributors](https://github.com/LoreanXavier/gravecord).
 
 - Default: Classic Gradient, supplied by the user.
 - Appearance > Icon Set: supplied icon designs and existing custom picture selection.
