@@ -205,7 +205,9 @@ fn stage(files: &[(PathBuf, &[u8])], on_written: &mut dyn FnMut(u64)) -> Result<
                 .write(true)
                 .create_new(true)
                 .open(&new)
-                .with_context(|| format!("Could not create staging file for {}", target.display()))?;
+                .with_context(|| {
+                    format!("Could not create staging file for {}", target.display())
+                })?;
             staged.push(item);
             file.write_all(data)
                 .with_context(|| format!("Could not write {}", target.display()))?;
@@ -339,6 +341,16 @@ pub fn prepare<'a>(
         .with_context(|| format!("Could not create {}", plan.dir.display()))?;
 
     let old = read_manifest(&plan.dir);
+    if old.as_ref().is_some_and(|record| {
+        record
+            .reg_keys
+            .iter()
+            .any(|key| key.eq_ignore_ascii_case("cortex"))
+    }) {
+        anyhow::bail!(
+            "Choose a separate folder for Cortex Lite. The other Cortex edition is installed here."
+        );
+    }
     let mut manifest = Manifest {
         version: archive.version.clone(),
         ..Manifest::default()
@@ -483,10 +495,7 @@ pub fn uninstall(dir: &Path, removal: &Removal) -> Result<()> {
 /// `me` is the running executable, which is skipped however its path is spelled (case, `/`, a junction, 8.3 names).
 fn uninstall_as(dir: &Path, removal: &Removal, me: Option<&Path>) -> Result<()> {
     let Some(manifest) = read_manifest(dir) else {
-        bail!(
-            "{} is not a cortex install (no {MANIFEST}).",
-            dir.display()
-        );
+        bail!("{} is not a cortex install (no {MANIFEST}).", dir.display());
     };
     let mut leftover = Vec::new();
     for file in &manifest.files {
@@ -588,11 +597,7 @@ mod tests {
 
         let mut last = 0;
         install(
-            &archive(&[
-                "cortex.exe",
-                "app/assets/icons/a.svg",
-                "app/assets/old.svg",
-            ]),
+            &archive(&["cortex.exe", "app/assets/icons/a.svg", "app/assets/old.svg"]),
             b"stub",
             &plan,
             &mut |permille, _| last = permille,
@@ -646,10 +651,7 @@ mod tests {
         let base = scratch("keep-default");
         let desktop = base.join("Desktop");
         std::fs::create_dir_all(&desktop).unwrap();
-        let start = base
-            .join("Start Menu")
-            .join("Programs")
-            .join("cortex.lnk");
+        let start = base.join("Start Menu").join("Programs").join("cortex.lnk");
         let old = record(
             &["cortex"],
             &[

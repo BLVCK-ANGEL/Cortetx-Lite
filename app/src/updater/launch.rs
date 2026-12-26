@@ -685,7 +685,7 @@ impl Launch {
 /// The start's update step. `primary` is whether this process holds the single-instance claim; `carried` are the
 /// arguments the version an update starts keeps.
 pub fn begin(primary: bool, carried: Carried) -> Start {
-    if !super::updates_configured() {
+    if !super::updates_configured() || !super::automatic_updates() {
         return Start::Normal;
     }
     let exe = std::env::current_exe().ok();

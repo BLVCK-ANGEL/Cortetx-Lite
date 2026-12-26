@@ -29,7 +29,8 @@ const WM_FINISHED: u32 = WM_APP + 2;
 const TIMER_COPIED: usize = 1;
 /// Client size at 96 dpi.
 const WIDTH: i32 = 520;
-const HEIGHT: i32 = 360;
+const HEIGHT: i32 = 440;
+const PRODUCT_NAME: &str = "Cortex Lite";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
@@ -93,28 +94,29 @@ impl App {
 
     /// The controls of the current page with their rectangles, in tab order.
     fn buttons(&self) -> Vec<(Button, RECT)> {
-        let link = self.rect(46, 246, 270, 266);
+        let link = self.rect(46, 312, 280, 332);
         let mut list = Vec::new();
         match self.page {
             Page::Welcome => {
-                list.push((Button::Change, self.rect(404, 134, 488, 170)));
-                list.push((Button::Desktop, self.rect(32, 186, 320, 212)));
+                list.push((Button::Change, self.rect(404, 205, 488, 241)));
+                list.push((Button::Desktop, self.rect(32, 253, 488, 279)));
                 if self.webview_missing {
                     list.push((Button::Link, link));
                 }
-                list.push((Button::Install, self.rect(368, 298, 488, 336)));
+                list.push((Button::Close, self.rect(272, 380, 360, 418)));
+                list.push((Button::Install, self.rect(368, 380, 488, 418)));
             }
             Page::Installing => {}
             Page::Done => {
                 if self.webview_missing {
                     list.push((Button::Link, link));
                 }
-                list.push((Button::Close, self.rect(232, 298, 320, 336)));
-                list.push((Button::Launch, self.rect(328, 298, 488, 336)));
+                list.push((Button::Close, self.rect(232, 380, 320, 418)));
+                list.push((Button::Launch, self.rect(328, 380, 488, 418)));
             }
             Page::Failed => {
-                list.push((Button::Copy, self.rect(268, 298, 392, 336)));
-                list.push((Button::Close, self.rect(400, 298, 488, 336)));
+                list.push((Button::Copy, self.rect(268, 380, 392, 418)));
+                list.push((Button::Close, self.rect(400, 380, 488, 418)));
             }
         }
         list
@@ -306,12 +308,12 @@ impl App {
                 fonts.title,
                 colors.text,
                 self.rect(92, 20, 488, 54),
-                "cortex",
+                PRODUCT_NAME,
                 DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
             );
             let subtitle = match &self.version {
-                Some(version) => format!("Native Discord client  \u{b7}  version {version}"),
-                None => "Native Discord client".to_owned(),
+                Some(version) => format!("Setup  \u{b7}  version {version}"),
+                None => "Setup".to_owned(),
             };
             draw::text(
                 hdc,
@@ -322,6 +324,27 @@ impl App {
                 DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
             );
 
+            let active = match self.page {
+                Page::Welcome => 0,
+                Page::Installing | Page::Failed => 1,
+                Page::Done => 2,
+            };
+            for (index, label) in ["Options", "Install", "Finish"].into_iter().enumerate() {
+                let x = 32 + index as i32 * 152;
+                let current = index == active;
+                let accent = if current { colors.brand } else { colors.track };
+                draw::round(hdc, self.rect(x, 91, x + 140, 122), self.px(8), accent);
+                draw::text(
+                    hdc,
+                    fonts.caption,
+                    if current { colors.white } else { colors.text },
+                    self.rect(x, 91, x + 140, 122),
+                    label,
+                    DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
+                );
+            }
+
+            draw::fill(hdc, self.rect(0, 360, WIDTH, HEIGHT), colors.panel);
             match self.page {
                 Page::Welcome => self.paint_welcome(hdc, &colors),
                 Page::Installing => self.paint_progress(hdc, &colors),
@@ -352,15 +375,20 @@ impl App {
     unsafe fn paint_welcome(&self, hdc: HDC, colors: &Palette) {
         let fonts = &self.fonts;
         unsafe {
+            let title = if self.updating { "Update your installation" } else { "Set up your installation" };
+            draw::text(
+                hdc, fonts.title, colors.text, self.rect(32, 136, 488, 174), title,
+                DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
+            );
             draw::text(
                 hdc,
                 fonts.caption,
                 colors.muted,
-                self.rect(32, 108, 488, 128),
+                self.rect(32, 179, 488, 199),
                 "Install location",
                 DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
             );
-            let field = self.rect(32, 134, 396, 170);
+            let field = self.rect(32, 205, 396, 241);
             draw::round(hdc, field, self.px(8), colors.panel);
             // A path too long for the field keeps its drive and its last folders, as Windows path boxes do.
             let room = field.right - field.left - self.px(24);
@@ -399,17 +427,18 @@ impl App {
             self.paint_webview(hdc, colors);
 
             let note = if self.updating {
-                "cortex is already installed here. Setup updates it and keeps your settings."
+                "Your existing settings are kept."
             } else {
-                "Installs for your user only. No administrator rights needed."
+                "Installs for your Windows account."
             };
             draw::wrapped_centered(
                 hdc,
                 fonts.caption,
                 colors.muted,
-                self.rect(32, 298, 352, 336),
+                self.rect(32, 380, 264, 418),
                 note,
             );
+            self.push(hdc, colors, Button::Close, "Cancel", false);
             self.push(
                 hdc,
                 colors,
@@ -429,11 +458,11 @@ impl App {
                 hdc,
                 fonts.title,
                 colors.text,
-                self.rect(32, 110, 488, 146),
+                self.rect(32, 146, 488, 182),
                 if self.updating {
-                    "Updating cortex"
+                    "Applying update"
                 } else {
-                    "Installing cortex"
+                    "Installing files"
                 },
                 DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
             );
@@ -441,7 +470,7 @@ impl App {
                 hdc,
                 fonts.body,
                 colors.text,
-                self.rect(32, 168, 400, 192),
+                self.rect(32, 204, 400, 228),
                 wording::step_words(&status),
                 DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
             );
@@ -449,11 +478,11 @@ impl App {
                 hdc,
                 fonts.body,
                 colors.muted,
-                self.rect(400, 168, 488, 192),
+                self.rect(400, 204, 488, 228),
                 &format!("{}%", permille / 10),
                 DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
             );
-            let bar = self.rect(32, 200, 488, 208);
+            let bar = self.rect(32, 236, 488, 244);
             let height = bar.bottom - bar.top;
             draw::round(hdc, bar, height / 2, colors.track);
             if permille > 0 {
@@ -472,7 +501,7 @@ impl App {
                 hdc,
                 fonts.caption,
                 colors.muted,
-                self.rect(32, 224, 488, 244),
+                self.rect(32, 260, 488, 280),
                 "Please keep this window open.",
                 DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
             );
@@ -482,39 +511,39 @@ impl App {
     unsafe fn paint_done(&self, hdc: HDC, colors: &Palette) {
         let fonts = &self.fonts;
         unsafe {
-            let mark = self.rect(32, 110, 68, 146);
+            let mark = self.rect(234, 152, 286, 204);
             draw::disc(hdc, mark, colors.success);
             draw::tick(hdc, mark, colors.white, self.scale);
             draw::text(
                 hdc,
                 fonts.title,
                 colors.text,
-                self.rect(80, 110, 488, 146),
+                self.rect(32, 217, 488, 253),
                 if self.updating {
-                    "cortex is updated."
+                    "Update complete"
                 } else {
-                    "cortex is installed."
+                    "Installation complete"
                 },
-                DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
+                DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
             );
             draw::text(
                 hdc,
                 fonts.body,
                 colors.muted,
-                self.rect(80, 150, 488, 174),
+                self.rect(32, 257, 488, 281),
                 "Start it now, or open it later from the Start menu.",
-                DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
+                DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
             );
             self.paint_webview(hdc, colors);
             self.push(hdc, colors, Button::Close, "Close", false);
-            self.push(hdc, colors, Button::Launch, "Launch cortex", true);
+            self.push(hdc, colors, Button::Launch, "Open app", true);
         }
     }
 
     unsafe fn paint_failed(&self, hdc: HDC, colors: &Palette) {
         let fonts = &self.fonts;
         unsafe {
-            let mark = self.rect(32, 110, 68, 146);
+            let mark = self.rect(32, 150, 68, 186);
             draw::disc(hdc, mark, colors.danger);
             draw::text(
                 hdc,
@@ -528,11 +557,11 @@ impl App {
                 hdc,
                 fonts.title,
                 colors.text,
-                self.rect(80, 110, 488, 146),
+                self.rect(80, 150, 488, 186),
                 "Setup could not finish",
                 DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
             );
-            let panel = self.rect(32, 160, 488, 252);
+            let panel = self.rect(32, 200, 488, 292);
             draw::round(hdc, panel, self.px(8), colors.panel);
             let inner = RECT {
                 left: panel.left + self.px(14),
@@ -564,7 +593,7 @@ impl App {
                 hdc,
                 fonts.caption,
                 colors.muted,
-                self.rect(32, 258, 488, 292),
+                self.rect(32, 298, 488, 332),
                 "Close any program that may be using cortex, then run setup again. If it still fails, copy the details and send them with your report.",
             );
             let label = match self.copied {
@@ -584,12 +613,12 @@ impl App {
         }
         let fonts = &self.fonts;
         unsafe {
-            draw::round(hdc, self.rect(32, 220, 488, 274), self.px(8), colors.panel);
+            draw::round(hdc, self.rect(32, 286, 488, 340), self.px(8), colors.panel);
             draw::text(
                 hdc,
                 fonts.caption,
                 colors.muted,
-                self.rect(46, 228, 474, 246),
+                self.rect(46, 294, 474, 312),
                 "The WebView2 Runtime is not installed. Captcha and activities need it.",
                 DT_LEFT | DT_WORDBREAK | DT_NOPREFIX,
             );

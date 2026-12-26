@@ -154,7 +154,7 @@ fn setup(options: Options, exe: &Path) -> anyhow::Result<i32> {
     });
     let data_dir = match &options.data_dir {
         Some(dir) => dir.clone(),
-        None => winsys::local_app_data()?.join("cortex"),
+        None => winsys::local_app_data()?.join(paths::DEFAULT_KEY),
     };
     Ok(ui::run(ui::Start {
         dir: options.dir.unwrap_or(default_dir),
@@ -176,7 +176,7 @@ fn uninstall(options: &Options, exe: &Path) -> anyhow::Result<i32> {
     };
     let data_dir = match &options.data_dir {
         Some(dir) => dir.clone(),
-        None => winsys::local_app_data()?.join("cortex"),
+        None => winsys::local_app_data()?.join(paths::DEFAULT_KEY),
     };
     let mut purge = options.purge_data;
     if !options.silent {

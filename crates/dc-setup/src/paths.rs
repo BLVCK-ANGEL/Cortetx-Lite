@@ -5,8 +5,8 @@ use std::path::{Component, Path, PathBuf};
 /// Name of the install record written next to the program: the files, shortcuts and registry key it created.
 pub const MANIFEST: &str = "install.manifest";
 pub const UNINSTALLER: &str = "uninstall.exe";
-pub const DEFAULT_KEY: &str = "cortex";
-pub const DEFAULT_SHORTCUT: &str = "Cortex";
+pub const DEFAULT_KEY: &str = "cortex-lite";
+pub const DEFAULT_SHORTCUT: &str = "Cortex Lite";
 
 /// A payload path: relative, `/` separated, with only plain names in it.
 pub fn safe_relative(path: &str) -> Option<PathBuf> {
@@ -19,11 +19,18 @@ pub fn safe_relative(path: &str) -> Option<PathBuf> {
             return None;
         }
         let base = part.split('.').next()?.trim_end().to_ascii_uppercase();
-        if matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-            || base
-                .strip_prefix("COM")
-                .or_else(|| base.strip_prefix("LPT"))
-                .is_some_and(|suffix| matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
+        if matches!(
+            base.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+        ) || base
+            .strip_prefix("COM")
+            .or_else(|| base.strip_prefix("LPT"))
+            .is_some_and(|suffix| {
+                matches!(
+                    suffix,
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            })
         {
             return None;
         }
@@ -33,7 +40,7 @@ pub fn safe_relative(path: &str) -> Option<PathBuf> {
 }
 
 pub fn default_install_dir(local_app_data: &Path) -> PathBuf {
-    local_app_data.join("Programs").join("cortex")
+    local_app_data.join("Programs").join(DEFAULT_KEY)
 }
 
 /// The folder the files actually go to. A folder picked by hand that already holds other things gets a `cortex`
@@ -41,7 +48,7 @@ pub fn default_install_dir(local_app_data: &Path) -> PathBuf {
 /// exists with entries in it; `has_manifest` whether it is an earlier install of ours.
 pub fn resolve_install_dir(chosen: &Path, has_content: bool, has_manifest: bool) -> PathBuf {
     if has_content && !has_manifest {
-        chosen.join("cortex")
+        chosen.join(DEFAULT_KEY)
     } else {
         chosen.to_owned()
     }
@@ -113,8 +120,8 @@ impl Protected {
         let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
         Self {
             data_dirs: var("LOCALAPPDATA")
-                .map(|dir| dir.join("cortex"))
                 .into_iter()
+                .flat_map(|dir| [dir.join("cortex"), dir.join("cortex-lite")])
                 .collect(),
             profile: var("USERPROFILE"),
             system: ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)"]
@@ -407,7 +414,22 @@ mod tests {
             )
         );
         for bad in [
-            "", "/a", "a//b", "a/./b", "../a", "a/..", "c:/a", "a\\b", "a/b/", "con.", "a /b", "app/NUL.txt", "app/com1.bin", "app/LPT9.ini", "AUX", "CONIN$",
+            "",
+            "/a",
+            "a//b",
+            "a/./b",
+            "../a",
+            "a/..",
+            "c:/a",
+            "a\\b",
+            "a/b/",
+            "con.",
+            "a /b",
+            "app/NUL.txt",
+            "app/com1.bin",
+            "app/LPT9.ini",
+            "AUX",
+            "CONIN$",
         ] {
             assert_eq!(safe_relative(bad), None, "{bad:?}");
         }
@@ -419,14 +441,17 @@ mod tests {
     fn default_location_is_under_programs() {
         assert_eq!(
             default_install_dir(Path::new(r"C:\Users\x\AppData\Local")),
-            PathBuf::from(r"C:\Users\x\AppData\Local\Programs\cortex")
+            PathBuf::from(r"C:\Users\x\AppData\Local\Programs\cortex-lite")
         );
     }
 
     #[test]
     fn a_busy_folder_gets_a_subfolder() {
         let docs = Path::new(r"C:\Users\x\Documents");
-        assert_eq!(resolve_install_dir(docs, true, false), docs.join("cortex"));
+        assert_eq!(
+            resolve_install_dir(docs, true, false),
+            docs.join(DEFAULT_KEY)
+        );
         assert_eq!(resolve_install_dir(docs, false, false), docs);
         assert_eq!(resolve_install_dir(docs, true, true), docs);
     }
@@ -588,7 +613,7 @@ mod tests {
         let docs = base.join("Documents");
         std::fs::create_dir_all(&docs).unwrap();
         let protected = Protected {
-            data_dirs: vec![base.join("Local").join("cortex")],
+            data_dirs: vec![base.join("Local").join(DEFAULT_KEY)],
             profile: Some(base.clone()),
             system: vec![],
         };
@@ -602,17 +627,17 @@ mod tests {
         std::fs::write(docs.join("report.txt"), "x").unwrap();
         assert_eq!(
             resolve_against(&docs, &protected).unwrap(),
-            docs.join("cortex")
+            docs.join(DEFAULT_KEY)
         );
         // An earlier install of ours is reused.
         std::fs::write(docs.join(MANIFEST), "version 1\n").unwrap();
         assert_eq!(resolve_against(&docs, &protected).unwrap(), docs);
         // The folder holding the data folder resolves into the data folder and is refused; so is the profile root.
         let local = base.join("Local");
-        std::fs::create_dir_all(local.join("cortex")).unwrap();
+        std::fs::create_dir_all(local.join(DEFAULT_KEY)).unwrap();
         std::fs::write(local.join("other"), "x").unwrap();
         assert!(resolve_against(&local, &protected).is_err());
-        assert!(resolve_against(&local.join("cortex"), &protected).is_err());
+        assert!(resolve_against(&local.join(DEFAULT_KEY), &protected).is_err());
         assert!(resolve_against(&base, &protected).is_err());
         let _ = std::fs::remove_dir_all(&base);
     }

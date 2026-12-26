@@ -20,7 +20,7 @@ use std::time::Duration;
 /// How often the Cortex page refreshes the process's private working set while visible.
 const MEMORY_REFRESH_INTERVAL: Duration = Duration::from_secs(2);
 
-const CORTEX_REPOSITORY: &str = "https://github.com/BLVCK-ANGEL/Cortex";
+const CORTEX_REPOSITORY: &str = updater::EDITION_REPOSITORY;
 
 fn issues_url() -> Option<String> {
     Some(format!("{CORTEX_REPOSITORY}/issues/new"))
@@ -361,6 +361,31 @@ pub(crate) fn report_files() -> Vec<(&'static str, &'static str, PathBuf, bool)>
 }
 
 /// Shows a file in Explorer (a folder opens; a file is selected in its folder). A capture run only logs it.
+fn is_diagnostic_text(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| matches!(ext, "log" | "txt" | "json"))
+}
+
+fn report_os() -> String {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
+        let mut info = OSVERSIONINFOW {
+            dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: the structure is initialized and writable for the duration of the call.
+        if unsafe { windows::Wdk::System::SystemServices::RtlGetVersion(&mut info) }.is_ok() {
+            return format!(
+                "Windows {}.{} (build {})",
+                info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber
+            );
+        }
+    }
+    std::env::consts::OS.to_owned()
+}
+
 fn reveal(path: &Path, cx: &mut gpui::App) {
     if crate::storage::is_capture_run() {
         tracing::info!("report a bug: reveal (capture no-op)");
@@ -436,16 +461,49 @@ impl Root {
         let state = updater::state();
         let status = updater::status();
         let current = updater::current_version();
-        let view = if updater::updates_configured() {
+        let view = if updater::updates_configured()
+            && updater::automatic_updates()
+            && !status.not_installed
+        {
             updater_view_for(&state, &status, UpdatePlatform::current())
         } else {
+            let (note, is_error) = if status.checking {
+                ("Checking GitHub for a newer release…".to_owned(), false)
+            } else if let Some(error) = &status.error {
+                (format!("Update check failed: {error}"), true)
+            } else if let Some(release) = &status.release_notes {
+                (
+                    format!(
+                        "Version {} is available. Download it from GitHub.",
+                        release.version
+                    ),
+                    false,
+                )
+            } else if status.last_checked.is_some() {
+                ("No newer release found on this channel.".to_owned(), false)
+            } else {
+                (
+                    "Check this edition’s GitHub releases for a newer version.".to_owned(),
+                    false,
+                )
+            };
             UpdaterView {
-                button_label: "Manual updates".to_owned(),
-                primary: false, enabled: false, action: UpdaterAction::None,
-                note: Some("No signed Cortex release feed is configured. Install new Cortex builds manually.".to_owned()),
-                is_error: false,
+                button_label: if status.checking {
+                    "Checking…"
+                } else if status.error.is_some() {
+                    "Retry"
+                } else {
+                    "Check for Updates"
+                }
+                .to_owned(),
+                primary: false,
+                enabled: !status.checking,
+                action: UpdaterAction::Check,
+                note: Some(note),
+                is_error,
             }
         };
+        let last_check = status.last_checked.map(checked_at);
         let subtitle = version_subtitle(
             &current,
             updater::tester_build(),
@@ -492,6 +550,23 @@ impl Root {
                 .into_any_element()
         };
 
+        let github_button =
+            |id: &'static str, title: &'static str, path: &'static str, cx: &mut Context<Self>| {
+                self.settings_stop(
+                    div().id(id).flex_none().rounded(px(8.)).child(button(
+                        id,
+                        title,
+                        ButtonKind::Secondary,
+                    )),
+                    id,
+                    8.,
+                    cx,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.settings_open_url(&format!("{CORTEX_REPOSITORY}{path}"), cx);
+                }))
+            };
+
         let hero = div()
             .flex()
             .flex_col()
@@ -524,32 +599,69 @@ impl Root {
                                             .line_height(px(30.))
                                             .font_weight(FontWeight(600.))
                                             .text_color(color("--text-strong"))
-                                            .child("Cortex"),
+                                            .child("Cortex Lite"),
                                     )
                                     .child(subtle(subtitle)),
                             ),
                     )
-                    .child(action_btn),
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(8.))
+                            .child(github_button("cortex-open-repo", "View on GitHub", "", cx))
+                            .child(github_button(
+                                "cortex-discuss",
+                                "Issues and feedback",
+                                "/issues",
+                                cx,
+                            )),
+                    ),
             )
-            .when_some(view.note, |col, note| {
-                col.child(
-                    div()
-                        .text_size(px(14.))
-                        .line_height(px(18.))
-                        .text_color(color(if view.is_error {
-                            "--text-feedback-critical"
-                        } else {
-                            "--text-subtle"
-                        }))
-                        .child(note),
-                )
-            })
+            .child(label("A native Discord client built with Rust and GPUI."))
+            .child(subtle("Manage add-ons from the Plugins menu."))
             .into_any_element();
 
+        let update_status = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(px(12.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(180.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(label("Check for updates"))
+                    .when_some(view.note, |col, note| {
+                        col.child(
+                            div()
+                                .text_size(px(14.))
+                                .line_height(px(18.))
+                                .text_color(color(if view.is_error {
+                                    "--text-feedback-critical"
+                                } else {
+                                    "--text-subtle"
+                                }))
+                                .child(note),
+                        )
+                    }),
+            )
+            .child(action_btn);
+
         let mut sections = vec![hero];
+        let note_state = match (&state, &status.release_notes) {
+            (State::NotAvailable, Some(release)) if release.version != current => State::Ready {
+                version: release.version.to_string(),
+            },
+            _ => state.clone(),
+        };
 
         if let Some((notes_heading, bullets)) =
-            updater::notes::notes_for_display(&current, &state, status.release_notes.as_ref())
+            updater::notes::notes_for_display(&current, &note_state, status.release_notes.as_ref())
         {
             let all_releases = self
                 .settings_stop(
@@ -704,7 +816,7 @@ impl Root {
 
         let channel_row = row(
             "Update channel",
-            "Nightly gets fixes first, and new bugs too.",
+            "Choose Stable releases or opt in to early Nightly builds.",
             vec![channel_control],
         );
 
@@ -730,11 +842,54 @@ impl Root {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(20.))
-                .when(updater::updates_configured(), |column| {
-                    column.child(channel_row)
+                .gap(px(16.))
+                .child(heading("Updates"))
+                .child(row(
+                    "Automatic updates",
+                    "Check in the background and apply verified updates on supported installations.",
+                    vec![super::render::plain_switch(
+                        "cortex-automatic-updates".into(),
+                        updater::automatic_updates(),
+                        |_, on| updater::set_automatic_updates(on),
+                        cx,
+                    ).into_any_element()],
+                ))
+                .children(last_check.map(subtle))
+                .when(cfg!(windows) && std::env::current_exe().ok()
+                    .and_then(|exe| updater::installed_dir(&exe)).is_none(), |column| {
+                    column.child(row(
+                        "Portable mode",
+                        "Download a new portable build from this edition’s releases.",
+                        vec![github_button("cortex-portable-downloads", "Downloads", "/releases", cx)
+                            .into_any_element()],
+                    ))
                 })
-                .children(memory_row)
+                .child(channel_row)
+                .child(update_status)
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(8.))
+                        .child(github_button(
+                            "cortex-stable-releases",
+                            "Stable",
+                            "/releases/latest",
+                            cx,
+                        ))
+                        .child(github_button(
+                            "cortex-nightly-releases",
+                            "Nightly",
+                            "/releases/tag/nightly",
+                            cx,
+                        ))
+                        .child(github_button(
+                            "cortex-release-history",
+                            "Previous releases",
+                            "/releases",
+                            cx,
+                        )),
+                )
                 .into_any_element(),
         );
 
@@ -783,7 +938,11 @@ impl Root {
             .into_any_element();
 
         let github_link = |id, label, path| {
-            div().id(id).cursor_pointer().text_color(color("--text-link")).child(label)
+            div()
+                .id(id)
+                .cursor_pointer()
+                .text_color(color("--text-link"))
+                .child(label)
                 .on_click(cx.listener(move |_, _, _, cx| {
                     if !crate::storage::is_capture_run() {
                         cx.open_url(&format!("{CORTEX_REPOSITORY}{path}"));
@@ -807,11 +966,23 @@ impl Root {
                 .flex()
                 .flex_col()
                 .gap(px(12.))
+                .children(memory_row)
                 .child(report_row)
-                .child(github_link("cortex-pull-requests", "Pull requests", "/pulls"))
-                .child(github_link("cortex-stable-releases", "Check Stable releases", "/releases/latest"))
-                .child(github_link("cortex-nightly-releases", "Check Nightly releases", "/releases/tag/nightly"))
-                .child(github_link("cortex-release-history", "Previous releases (manual rollback)", "/releases"))
+                .child(
+                    div()
+                        .id("cortex-diagnostics")
+                        .cursor_pointer()
+                        .text_color(color("--text-link"))
+                        .child("Bug report details and logs")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.settings_subpage_open(super::actions::Subpage::ReportBug, cx);
+                        })),
+                )
+                .child(github_link(
+                    "cortex-pull-requests",
+                    "Pull requests",
+                    "/pulls",
+                ))
                 .child(legal)
                 .into_any_element(),
         );
@@ -843,24 +1014,33 @@ impl Root {
 
     pub(super) fn report_bug_page(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let logging = crate::logging::tester_folder().is_some();
-        let intro = subtle("Review local diagnostics before attaching them to a Cortex GitHub issue.").into_any_element();
+        let intro =
+            subtle("Review local diagnostics before attaching them to a Cortex GitHub issue.")
+                .into_any_element();
         // The whole version and commit: a report has to say which build it is about.
         let build = format!(
             "{} ({})",
             updater::current_version(),
             crate::provenance::short()
         );
-        let copied = build.clone();
+        let copied = format!(
+            "Edition: Cortex Lite\nVersion: {build}\nOS: {}",
+            report_os()
+        );
         let version = row(
-            "Version",
-            build,
+            "App details",
+            copied.clone(),
             vec![
                 self.settings_stop(
                     div()
                         .id("report-copy-version-press")
                         .flex_none()
                         .rounded(px(8.))
-                        .child(button("report-copy-version", "Copy", ButtonKind::Secondary)),
+                        .child(button(
+                            "report-copy-version",
+                            "Copy App Details",
+                            ButtonKind::Secondary,
+                        )),
                     "report-copy-version",
                     8.,
                     cx,
@@ -875,9 +1055,28 @@ impl Root {
         let files: Vec<AnyElement> = report_files()
             .into_iter()
             .enumerate()
-            .map(|(index, (title, about, path, _))| {
+            .map(|(index, (title, about, path, folder))| {
                 let shown = path.display().to_string();
                 let (open, copy) = (path.clone(), shown.clone());
+                let preview = if folder {
+                    std::fs::read_dir(&path).ok().into_iter().flatten().flatten()
+                        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+                        .filter(|entry| is_diagnostic_text(&entry.path()))
+                        .max_by_key(|entry| entry.metadata().ok().and_then(|meta| meta.modified().ok()))
+                        .map(|entry| entry.path())
+                } else {
+                    path.is_file().then(|| path.clone())
+                };
+                let preview_button = preview.map(|path| {
+                    let id = SharedString::from(format!("report-preview-{index}"));
+                    div().id(id.clone())
+                        .child(button(id, "Preview Log", ButtonKind::Secondary))
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            if !crate::storage::is_capture_run() {
+                                cx.open_with_system(&path);
+                            }
+                        })).into_any_element()
+                });
                 let open_key = format!("report-open-{index}");
                 let copy_key = format!("report-copy-{index}");
                 let description = if title == "App logs" && !logging {
@@ -888,7 +1087,7 @@ impl Root {
                 row(
                     title,
                     description,
-                    vec![
+                    preview_button.into_iter().chain([
                         self.settings_stop(
                             div()
                                 .id(SharedString::from(open_key.clone()))
@@ -922,7 +1121,7 @@ impl Root {
                             this.put_app_toast("Copied!".to_owned(), true, cx);
                         }))
                         .into_any_element(),
-                    ],
+                    ]).collect(),
                 )
             })
             .collect();

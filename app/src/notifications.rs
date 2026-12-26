@@ -510,7 +510,7 @@ mod tests {
     }
     #[test]
     fn the_notifier_and_the_shortcut_use_the_same_pinned_identity() {
-        assert_eq!(APP_ID, "cortex.desktop");
+        assert_eq!(APP_ID, "cortex-lite.desktop");
     }
     #[test]
     fn sound_bursts_keep_one_leading_and_one_latest_trailing_sound() {

@@ -1,2 +1,8 @@
-//! Unconfigured Cortex release key. Packaging generates a distinct signing key.
-pub const PUBLIC_KEY: [u8; 32] = [0; 32];
+//! The release public key: the Ed25519 key `cargo xtask package` signs every setup with (`xtask/src/package.rs`).
+//! Written by that command from the key in `%USERPROFILE%\cortex-release-keys`; the updater refuses any setup
+//! whose signed update manifest this key does not verify (`updater::verify_signed`).
+
+pub const PUBLIC_KEY: [u8; 32] = [
+    0x69, 0x47, 0x91, 0x5f, 0xab, 0x5b, 0xd0, 0x75, 0x97, 0x34, 0x3d, 0x9e, 0x51, 0xff, 0x6d, 0xd6,
+    0x22, 0x9f, 0x40, 0x5a, 0xbf, 0x64, 0xa3, 0xc1, 0x4b, 0xb4, 0x85, 0x42, 0x64, 0x82, 0x27, 0x83,
+];

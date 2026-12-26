@@ -7,12 +7,12 @@
 /// Set on the process (`SetCurrentProcessExplicitAppUserModelID`), on the notifier
 /// (`CreateToastNotifierWithId`) and on the Start Menu shortcut (`PKEY_AppUserModel_ID`). Changing it detaches
 /// existing shortcuts from the notification settings Windows keeps per identity.
-pub const APP_ID: &str = "cortex.desktop";
+pub const APP_ID: &str = "cortex-lite.desktop";
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn the_application_identity_is_pinned() {
-        assert_eq!(super::APP_ID, "cortex.desktop");
+        assert_eq!(super::APP_ID, "cortex-lite.desktop");
     }
 }

@@ -81,8 +81,14 @@ enum Folder {
 
 impl Folder {
     const ALL: [Self; 8] = [
-        Self::All, Self::Appearance, Self::Chat, Self::Voice, Self::Media,
-        Self::Servers, Self::Privacy, Self::Utilities,
+        Self::All,
+        Self::Appearance,
+        Self::Chat,
+        Self::Voice,
+        Self::Media,
+        Self::Servers,
+        Self::Privacy,
+        Self::Utilities,
     ];
 
     fn label(self) -> &'static str {
@@ -101,7 +107,9 @@ impl Folder {
     fn for_plugin(id: &str) -> Self {
         match plugins::tags_for(id).first() {
             Some(PluginTag::Appearance | PluginTag::Customisation) => Self::Appearance,
-            Some(PluginTag::Chat | PluginTag::Emotes | PluginTag::Reactions | PluginTag::Friends) => Self::Chat,
+            Some(
+                PluginTag::Chat | PluginTag::Emotes | PluginTag::Reactions | PluginTag::Friends,
+            ) => Self::Chat,
             Some(PluginTag::Voice) => Self::Voice,
             Some(PluginTag::Media | PluginTag::Activity) => Self::Media,
             Some(PluginTag::Servers | PluginTag::Roles | PluginTag::Organisation) => Self::Servers,
@@ -455,6 +463,46 @@ fn import_file(path: &std::path::Path) -> Result<Report, String> {
     outcome
 }
 
+/// Data flows documented in the privacy notice. Missing entries make no privacy claim.
+fn plugin_data_sharing(id: &str) -> Option<&'static str> {
+    if id == "FakeNitro" {
+        return Some(
+            "Network use: Discord and its media CDN. Emoji and sticker links are included in the messages you send.",
+        );
+    }
+    static DETAILS: std::sync::OnceLock<std::collections::HashMap<&'static str, String>> =
+        std::sync::OnceLock::new();
+    DETAILS
+        .get_or_init(|| {
+            include_str!("../../../../PRIVACY.md")
+                .split("### Only when you turn a plugin on")
+                .nth(1)
+                .unwrap_or_default()
+                .split("\n#")
+                .next()
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|line| {
+                    let mut columns = line.strip_prefix('|')?.split('|').map(str::trim);
+                    let plugin = columns.next()?;
+                    let host = columns.next()?;
+                    let data = columns.next()?;
+                    let when = columns.next()?;
+                    if matches!(plugin, "Plugin" | "-") {
+                        return None;
+                    }
+                    Some((
+                        plugin,
+                        format!("Network use: {host}. Data: {data}. {when}")
+                            .replace(['`', '*'], ""),
+                    ))
+                })
+                .collect()
+        })
+        .get(id)
+        .map(String::as_str)
+}
+
 impl Root {
     pub(super) fn plugin_search_ready(&mut self, cx: &mut Context<Self>) {
         if self.settings_extra.mods.search.is_none() {
@@ -570,17 +618,26 @@ impl Root {
             || mods.cached_tags != mods.selected_tags;
         let next_shown = (filter_changed || mods.cached_rev != rev).then(|| {
             let mut shown = filter_plugins(
-                &state, &query, mods.status, &mods.selected_tags, is_plugin_new,
+                &state,
+                &query,
+                mods.status,
+                &mods.selected_tags,
+                is_plugin_new,
             );
             if mods.folder != Folder::All {
                 shown.retain(|def| Folder::for_plugin(def.id) == mods.folder);
             }
             shown
         });
-        let list_changed = filter_changed || next_shown.as_ref().is_some_and(|shown| {
-            mods.cached_shown.len() != shown.len()
-                || mods.cached_shown.iter().zip(shown).any(|(a, b)| a.id != b.id)
-        });
+        let list_changed = filter_changed
+            || next_shown.as_ref().is_some_and(|shown| {
+                mods.cached_shown.len() != shown.len()
+                    || mods
+                        .cached_shown
+                        .iter()
+                        .zip(shown)
+                        .any(|(a, b)| a.id != b.id)
+            });
         if list_changed {
             let prev_top = mods
                 .list
@@ -1489,6 +1546,9 @@ impl Root {
                             }),
                     )
                     .child(subtle(def.description))
+                    .child(subtle(plugin_data_sharing(def.id).unwrap_or(
+                        "Network use: no plugin-specific data sharing documented.",
+                    )))
                     .child(
                         div()
                             .text_size(px(12.))
@@ -1501,15 +1561,18 @@ impl Root {
                             }),
                     )
                     // Vencord's plugin modal names the original's authors; here they follow its source.
-                    .when(matches!(def.origin, Origin::Equicord | Origin::Vencord), |column| {
-                        column.child(
-                            div()
-                                .text_size(px(12.))
-                                .line_height(px(16.))
-                                .text_color(color("--text-muted"))
-                                .child(format!("By {}", def.authors.join(", "))),
-                        )
-                    }),
+                    .when(
+                        matches!(def.origin, Origin::Equicord | Origin::Vencord),
+                        |column| {
+                            column.child(
+                                div()
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
+                                    .text_color(color("--text-muted"))
+                                    .child(format!("By {}", def.authors.join(", "))),
+                            )
+                        },
+                    ),
             )
             .child(favorite)
             .children(fold)
@@ -2617,7 +2680,11 @@ mod tests {
 
         let ported = filter_plugins(&state, "", StatusFilter::Ported, &[], |_| false);
         assert!(!ported.is_empty());
-        assert!(ported.iter().all(|d| matches!(d.origin, Origin::Equicord | Origin::Vencord)));
+        assert!(
+            ported
+                .iter()
+                .all(|d| matches!(d.origin, Origin::Equicord | Origin::Vencord))
+        );
 
         let multi_privacy = filter_plugins(
             &state,

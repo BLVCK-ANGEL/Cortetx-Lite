@@ -489,7 +489,7 @@ mod tests {
         let local = Path::new("C:\\Users\\someone\\AppData\\Local");
         let owner = file_in(local, false);
         let harness = file_in(local, true);
-        assert_eq!(owner, local.join("cortex").join("storage.json"));
+        assert_eq!(owner, local.join("cortex-lite").join("storage.json"));
         assert_eq!(
             harness,
             local.join("cortex-capture").join("storage.json")

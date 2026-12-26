@@ -15,7 +15,7 @@ use std::time::Duration;
 use zeroize::Zeroize;
 
 /// The service name every entry lives under.
-pub const SERVICE: &str = "cortex";
+pub const SERVICE: &str = "cortex-lite";
 /// The environment variable naming a separate profile: its own credential service and its own data folder, so a
 /// second copy of the app keeps its login apart from the installed one's.
 pub const PROFILE_VAR: &str = "CORTEX_PROFILE";
@@ -278,8 +278,8 @@ mod tests {
 
     #[test]
     fn a_profile_has_its_own_service() {
-        assert_eq!(service_for(None), "cortex");
-        assert_eq!(service_for(Some("qr-test")), "cortex-qr-test");
+        assert_eq!(service_for(None), "cortex-lite");
+        assert_eq!(service_for(Some("qr-test")), "cortex-lite-qr-test");
         assert!(valid_profile("qr-test_2"));
         assert!(!valid_profile(""));
         assert!(!valid_profile("plugins"));

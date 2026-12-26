@@ -91,8 +91,10 @@ pub fn tester_build() -> bool {
 
 /// The repository whose releases carry the feeds: `CORTEX_UPDATE_REPOSITORY` at build time (testers cannot read a
 /// private repository's releases, so a tester build may name a public one), else the workspace's.
+pub const EDITION_REPOSITORY: &str = "https://github.com/BLVCK-ANGEL/Cortetx-Lite";
+
 pub fn repository() -> &'static str {
-    option_env!("CORTEX_UPDATE_REPOSITORY").unwrap_or(env!("CARGO_PKG_REPOSITORY"))
+    option_env!("CORTEX_UPDATE_REPOSITORY").unwrap_or(EDITION_REPOSITORY)
 }
 
 /// A fork needs its own explicitly chosen repository and signing key.
@@ -1559,10 +1561,20 @@ impl CheckRequests {
 static CHECK_REQUESTS: LazyLock<CheckRequests> = LazyLock::new(CheckRequests::default);
 
 /// The tray's manual check wakes the existing worker; it never starts a second download.
-pub fn request_check() -> bool {
-    if !updates_configured() {
-        return false;
+pub fn automatic_updates() -> bool {
+    crate::storage::get("update.automatic")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true)
+}
+
+pub fn set_automatic_updates(enabled: bool) {
+    crate::storage::set("update.automatic", serde_json::json!(enabled));
+    if enabled {
+        request_check();
     }
+}
+
+pub fn request_check() -> bool {
     let capture = crate::storage::is_capture_run();
     if capture {
         tracing::info!("update check (capture no-op)");
@@ -1640,9 +1652,6 @@ pub fn quit_and_install() -> Result<()> {
 /// Starts the background updater, once, and lets it reach the window of the current session. Does nothing in a
 /// capture run.
 pub fn attach(sender: UnboundedSender<Update>) {
-    if !updates_configured() {
-        return;
-    }
     if crate::storage::is_capture_run() {
         return;
     }
@@ -1670,7 +1679,7 @@ pub fn attach(sender: UnboundedSender<Update>) {
                 runtime.block_on(async {
                     let mut requested = false;
                     loop {
-                        if requested || CHECK_REQUESTS.begin() {
+                        if requested || (automatic_updates() && CHECK_REQUESTS.begin()) {
                             set_status(|status| status.checking = true);
                             let outcome = cycle().await;
                             let now = std::time::SystemTime::now()
@@ -1712,14 +1721,45 @@ pub fn attach(sender: UnboundedSender<Update>) {
     });
 }
 
+/// Checks release metadata for source, portable, and unsigned builds.
+async fn check_release_metadata() -> Result<()> {
+    let channel = channel();
+    let feed = Policy::STRICT.feed_url(&channel.feed(EDITION_REPOSITORY))?;
+    let client = build_client(&feed, Policy::STRICT)?;
+    let release = match fetch_feed(&client, &feed, FEED_STALL).await? {
+        None => None,
+        Some(body) => {
+            let raw: serde_json::Value = serde_json::from_slice(&body)?;
+            anyhow::ensure!(
+                raw["draft"].as_bool() == Some(false),
+                "release metadata is not public"
+            );
+            let version = raw["tag_name"]
+                .as_str()
+                .and_then(|tag| Version::parse(tag).ok())
+                .or_else(|| {
+                    raw["name"]
+                        .as_str()
+                        .and_then(|name| Version::parse(name).ok())
+                })
+                .context("the release names no version")?;
+            is_offer(&current_version(), &version, channel).then(|| ReleaseNotes {
+                version,
+                body: raw["body"].as_str().unwrap_or_default().to_owned(),
+            })
+        }
+    };
+    set_status(|status| status.release_notes = release);
+    Ok(())
+}
+
 /// One check, and the download when something newer is offered. With a setup staged, only a version newer than it is
 /// offered; it replaces the staged one once verified.
 async fn cycle() -> Result<()> {
-    let target = updatable();
+    let target = updatable().filter(|_| updates_configured() && automatic_updates());
     set_status(|status| status.not_installed = target.is_none());
     let Some((kind, running)) = target else {
-        // Not an install or an AppImage: nothing here could apply an update.
-        return Ok(());
+        return check_release_metadata().await;
     };
     let dir = crate::storage::data_dir()
         .context("no data folder")?
